@@ -46,9 +46,9 @@
   /* JIFU360 et JIFU Live : pas d'image de scène du tout, un fond uni recouvre tout, transitions comprises */
   .backdrop{position:absolute;inset:0;pointer-events:none;visibility:hidden;opacity:0;background:radial-gradient(70% 85% at 72% 45%,#1a1714 0%,#0a0a0b 60%,#050506 100%)}
   .show img{position:absolute;display:block;object-fit:cover;border-radius:1.2cqh;box-shadow:0 2.4cqh 6cqh rgba(0,0,0,.55),0 0 0 .1cqh rgba(255,255,255,.12)}
-  #show-live .a{left:86cqh;top:8cqh;width:87cqh;height:47.6cqh}
-  #show-live .b{left:86cqh;top:57.6cqh;width:42.5cqh;height:23.2cqh}
-  #show-live .c{left:130.5cqh;top:57.6cqh;width:42.5cqh;height:23.2cqh}
+  #show-live .a{left:86cqh;top:10cqh;width:87cqh;height:47.6cqh}
+  #show-live .b{left:86cqh;top:59.6cqh;width:42.5cqh;height:23.2cqh}
+  #show-live .c{left:130.5cqh;top:59.6cqh;width:42.5cqh;height:23.2cqh}
   .row img{top:var(--y);width:var(--w);height:calc(var(--w)*16/9)}
   .progress{position:absolute;left:5cqh;right:5cqh;bottom:4.2cqh;display:grid;grid-template-columns:repeat(7,1fr);gap:1.2cqh}
   .progress i{height:.36cqh;border-radius:2px;background:rgba(246,241,232,.2);overflow:hidden;position:relative}
@@ -214,7 +214,7 @@ function setShow(name,instant=false){
 /* affiches 9:16 côte à côte, calées en haut à droite, sans toucher le titre en bas à gauche */
 function layoutRow(el,w,top){const ims=el.querySelectorAll('img'),n=ims.length,g=1.8,x0=172.8-(n*w+(n-1)*g);
   ims.forEach((im,k)=>{im.style.setProperty('--w',w+'cqh');im.style.setProperty('--y',top+'cqh');im.style.left=(x0+k*(w+g))+'cqh';});}
-layoutRow(SHOWS.j360,28.4,18);layoutRow(SHOWS.reco,23.6,6);
+layoutRow(SHOWS.j360,28.4,18);layoutRow(SHOWS.reco,22.8,9.6);
 
 /* les saisons : la lumière de la fenêtre change, la liste suit */
 let seasonsTL=null;

@@ -1,0 +1,20 @@
+# Seul le support est publié : tout le reste (scène 3D, outils de calcul, maquettes, notes) reste sur l'ordinateur.
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/README.md
+!/assets/
+/assets/*
+!/assets/film/
+!/assets/fonts/
+!/assets/jifu360/
+!/assets/jifulive/
+!/assets/reconnaissances/
+# images de scène qui ne sont plus affichées (JIFU360 et JIFU Live passent sur fond uni)
+/assets/film/e05.jpg
+/assets/film/e06.jpg
+!/lib/
+/lib/*
+!/lib/gsap/
+.DS_Store

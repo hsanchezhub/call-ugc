@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Call UGC</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050506'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23FFC35C'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+  :root{--sun:#FFC35C;--ink:#F6F1E8;--mute:rgba(246,241,232,.74);--ease-out:cubic-bezier(.23,1,.32,1)}
+  html,body{margin:0;height:100%;overflow:hidden;background:#030304;color:var(--ink);font-family:"Satoshi",sans-serif;-webkit-font-smoothing:antialiased;cursor:default}
+  .stage{position:fixed;inset:0;margin:auto;aspect-ratio:16/9;max-width:100vw;max-height:100vh;container-type:size;overflow:hidden;background:#050506}
+  /* images calculées : chaque plan avance lentement vers son sujet, comme une caméra qui pousse */
+  .cam{position:absolute;inset:0}
+  .plan{position:absolute;inset:0;will-change:transform,opacity}
+  .pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none}
+  /* grain de film, posé sur l'image et sous les textes. Il reste fixe : un grain qui bouge à chaque image
+     est ce que la compression d'une visio rend le plus mal (flou, pavés) */
+  .grain{position:absolute;inset:0;pointer-events:none;opacity:.08;mix-blend-mode:overlay;background-size:220px 220px}
+  /* message bref quand on change de mode */
+  .toast{position:absolute;left:50%;top:4.2cqh;transform:translateX(-50%);padding:.9cqh 1.8cqh;border-radius:99px;background:rgba(10,10,12,.72);font-weight:500;font-size:1.8cqh;color:var(--ink);opacity:0;pointer-events:none}
+  /* voile de lecture : assombrit la gauche et le bas, là où vit le texte */
+  .scrim{position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(90deg,rgba(4,4,5,.78) 0%,rgba(4,4,5,.5) 30%,rgba(4,4,5,0) 58%),linear-gradient(0deg,rgba(4,4,5,.6) 0%,rgba(4,4,5,0) 30%),linear-gradient(180deg,rgba(4,4,5,.45) 0%,rgba(4,4,5,0) 16%)}
+  .top{position:absolute;left:5cqh;right:5cqh;top:4.2cqh;display:flex;justify-content:space-between;font-weight:500;font-size:2.1cqh;color:var(--mute)}
+  .top b{color:var(--ink);font-weight:700}
+  .copy{position:absolute;left:5cqh;bottom:9.5cqh;width:120cqh;text-shadow:0 .2cqh 2cqh rgba(0,0,0,.35)}
+  h1{margin:0;font-family:"Clash Display",sans-serif;font-weight:600;font-size:12.5cqh;line-height:.92;letter-spacing:-.015em}
+  .copy.big h1{font-size:21cqh}
+  h1 .line{overflow:hidden;padding:.1em 0 .04em;margin:-.1em 0 -.04em}
+  h1 .line>div{white-space:nowrap}
+  .lead{margin:2.8cqh 0 0;max-width:62cqh;font-weight:500;font-size:2.9cqh;line-height:1.3;color:var(--mute)}
+  .items{list-style:none;margin:3.4cqh 0 0;padding:0;display:grid;gap:1.3cqh}
+  .items li{display:flex;align-items:center;gap:1.6cqh;font-weight:700;font-size:3.1cqh;line-height:1.1;opacity:.4;transition:opacity .45s var(--ease-out)}
+  .items li::before{content:"";width:1.3cqh;height:1.3cqh;border-radius:50%;background:var(--sun);transform:scale(0);transition:transform .45s var(--ease-out)}
+  .items li.on{opacity:1}
+  .items li.on::before{transform:scale(1)}
+  .credit{position:absolute;right:5cqh;bottom:9.5cqh;font-size:2.2cqh;color:var(--mute);line-height:1.4;text-shadow:0 .2cqh 2cqh rgba(0,0,0,.45)}
+  .hosts{display:grid;grid-template-columns:auto auto auto;column-gap:1.4cqh;align-items:baseline}
+  .hosts b{color:var(--ink);font-weight:700;font-size:2.8cqh}
+  .hosts .ig{color:var(--sun);font-weight:500}
+  /* écrans montrés par-dessus l'image : captures de JIFU Live, reconnaissances.
+     Posés au-dessus du grain pour rester nets dans une visio */
+  .show{position:absolute;inset:0;pointer-events:none;visibility:hidden}
+  .show .dim{position:absolute;inset:0;background:rgba(4,4,5,.55)}
+  /* JIFU360 et JIFU Live : pas d'image de scène du tout, un fond uni recouvre tout, transitions comprises */
+  .backdrop{position:absolute;inset:0;pointer-events:none;visibility:hidden;opacity:0;background:radial-gradient(70% 85% at 72% 45%,#1a1714 0%,#0a0a0b 60%,#050506 100%)}
+  .show img{position:absolute;display:block;object-fit:cover;border-radius:1.2cqh;box-shadow:0 2.4cqh 6cqh rgba(0,0,0,.55),0 0 0 .1cqh rgba(255,255,255,.12)}
+  #show-live .a{left:86cqh;top:8cqh;width:87cqh;height:47.6cqh}
+  #show-live .b{left:86cqh;top:57.6cqh;width:42.5cqh;height:23.2cqh}
+  #show-live .c{left:130.5cqh;top:57.6cqh;width:42.5cqh;height:23.2cqh}
+  .row img{top:var(--y);width:var(--w);height:calc(var(--w)*16/9)}
+  .progress{position:absolute;left:5cqh;right:5cqh;bottom:4.2cqh;display:grid;grid-template-columns:repeat(7,1fr);gap:1.2cqh}
+  .progress i{height:.36cqh;border-radius:2px;background:rgba(246,241,232,.2);overflow:hidden;position:relative}
+  .progress i::after{content:"";position:absolute;inset:0;background:var(--sun);transform:scaleX(var(--p,0));transform-origin:left}
+  .veil{position:absolute;inset:0;background:#000;pointer-events:none}
+  /* en haut à droite : retour à la slide précédente et sommaire */
+  .nav{position:absolute;top:3cqh;right:5cqh;display:flex;gap:.9cqh}
+  .nav button{width:4.6cqh;height:4.6cqh;padding:0;border-radius:50%;border:.1cqh solid rgba(246,241,232,.18);background:rgba(10,10,12,.55);color:var(--ink);display:grid;place-items:center;cursor:pointer;opacity:.72;transition:opacity .2s ease,background-color .2s ease}
+  .nav button svg{width:2.2cqh;height:2.2cqh;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .nav button[aria-expanded="true"]{opacity:1;background:rgba(10,10,12,.85)}
+  @media (hover:hover) and (pointer:fine){.nav button:hover{opacity:1;background:rgba(10,10,12,.85)}}
+  .nav button:focus-visible,.menu button:focus-visible{outline:.25cqh solid var(--sun);outline-offset:.25cqh}
+  .menu{position:absolute;top:9cqh;right:5cqh;width:50cqh;max-height:84cqh;overflow:auto;padding:1cqh;border-radius:1.6cqh;background:rgba(12,12,14,.95);border:.1cqh solid rgba(246,241,232,.12);box-shadow:0 3cqh 8cqh rgba(0,0,0,.5);
+    transform-origin:top right;opacity:0;transform:translateY(-.8cqh) scale(.96);visibility:hidden;
+    transition:opacity .18s var(--ease-out),transform .18s var(--ease-out),visibility 0s linear .18s}
+  .menu.open{opacity:1;transform:none;visibility:visible;transition:opacity .18s var(--ease-out),transform .18s var(--ease-out),visibility 0s}
+  .menu button{display:flex;align-items:baseline;gap:1.2cqh;width:100%;margin:0;text-align:left;background:none;border:0;border-radius:1cqh;color:var(--ink);font:600 2.05cqh/1.25 "Satoshi",sans-serif;padding:.85cqh 1.2cqh;cursor:pointer}
+  .menu button .n{min-width:2cqh;color:var(--mute);font-variant-numeric:tabular-nums}
+  .menu button.sub{font-weight:500;font-size:1.85cqh;color:var(--mute);padding-left:4.4cqh}
+  .menu button[aria-current="step"]{color:var(--sun)}
+  .menu button[aria-current="step"] .n{color:var(--sun)}
+  @media (hover:hover) and (pointer:fine){.menu button:hover{background:rgba(246,241,232,.07)}}
+  @media (prefers-reduced-motion:reduce){.menu{transform:none}}
+  .black{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s var(--ease-out)}
+  .black.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="cam" id="cam" aria-hidden="true"></div>
+  <div class="grain" id="grain" aria-hidden="true"></div>
+  <div class="scrim"></div>
+  <div class="backdrop" id="backdrop"></div>
+  <div class="show row" id="show-j360">
+    <img src="assets/jifu360/1-tout-l-ecosysteme.webp" alt="JIFU360 : tout l'écosystème, maintenant dans ta poche">
+    <img src="assets/jifu360/2-formation-en-direct.webp" alt="JIFU360 : formation en direct, zéro distraction">
+    <img src="assets/jifu360/3-tout-le-savoir.webp" alt="JIFU360 : tout le savoir, où que tu ailles">
+  </div>
+  <div class="show" id="show-live">
+    <img class="a" src="assets/jifulive/accueil.jpg" alt="JIFU Live : l'accueil et les formateurs en direct">
+    <img class="b" src="assets/jifulive/cours-social-media.jpg" alt="JIFU Live : les cours de l'académie Social Media">
+    <img class="c" src="assets/jifulive/planning-lives.jpg" alt="JIFU Live : le planning des lives de la semaine">
+  </div>
+  <div class="show row" id="show-reco"><div class="dim"></div>
+    <img src="assets/reconnaissances/1-rachelle.jpg" alt="Rachelle : 1re collaboration validée">
+    <img src="assets/reconnaissances/2-lena-tournier.jpg" alt="Léna Tournier : 5 collaborations validées">
+    <img src="assets/reconnaissances/3-laura-blangero.webp" alt="Laura Blangero : 40 collaborations validées">
+    <img src="assets/reconnaissances/4-gabriel.jpg" alt="Gabriel : 15K en UGC">
+    <img src="assets/reconnaissances/5-yasmeen-beauty.jpg" alt="Yasmeen Beauty : félicitations UGC">
+  </div>
+  <div class="top"><span id="brand"><b>Call UGC</b></span></div>
+  <div class="copy" aria-live="polite"><h1 id="title"></h1><p class="lead" id="lead"></p><ul class="items" id="items"></ul></div>
+  <div class="credit" id="credit">Avec<div class="hosts"><b>Hugo Sanchez</b><span>et</span><b>Romane Collain</b><span class="ig">@iamsancho2.0</span><span></span><span class="ig">@itsromzy</span></div></div>
+  <div class="progress" id="progress"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="nav" id="nav">
+    <button type="button" id="back" aria-label="Slide précédente" title="Slide précédente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button type="button" id="menuBtn" aria-label="Sommaire" title="Sommaire (S)" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="3"/></svg></button>
+  </div>
+  <nav class="menu" id="menu" aria-label="Sommaire"></nav>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="veil" id="veil"></div>
+  <div class="black" id="black"></div>
+</div>
+
+<script src="lib/gsap/gsap.min.js"></script>
+<script src="lib/gsap/CustomEase.min.js"></script>
+<script src="lib/gsap/SplitText.min.js"></script>
+<script>
+gsap.registerPlugin(CustomEase,SplitText);
+CustomEase.create('out','0.23,1,0.32,1');
+CustomEase.create('inOut','0.77,0,0.175,1');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= contenu ================= */
+const PARTS={
+  0:{title:["L'UGC"],lead:'Créer du contenu pour les marques, avec ce que tu as déjà dans la poche.'},
+  1:{title:['Les réseaux','sociaux'],lead:'Quelle place prennent-ils aujourd\'hui dans la communication des marques et des entreprises ?'},
+  2:{title:['UGC ou','influence :'],lead:'Quelle différence et zoom sur l\'UGC.'},
+  3:{title:['Les 18-25 ans'],lead:'Les bonnes ressources entre les mains, juste pas la bonne méthodologie.'},
+  4:{title:['Ton','écosystème'],lead:'JIFU360 x JIFULIVE x les chats + les reconnaissances.',items:['JIFU360','JIFULIVE','Les chats + les reconnaissances']},
+  5:{title:['Par où on','commence ?'],lead:'Trois étapes, dans cet ordre.',items:['Les bases','Le portfolio','Les premières prospections']},
+  6:{title:['Comment on','scale en UGC'],lead:'Trois façons de grandir une fois lancé.',items:['Collaborations long terme','Micro-influence et influence','CM, brand strategist et agence']},
+  7:{title:['Comprendre','les saisons'],lead:'Le rythme de l\'année, côté marque.'},
+};
+/* Chaque étape montre une image calculée par tracé de rayons (assets/film/, voir outils/calcul-images.mjs).
+   Les étapes d'un même plan gardent la même avancée de caméra : seule l'image change, en fondu
+   (mise au point qui passe d'un objet à l'autre, écran qui change). o : vers où la caméra avance. */
+const SHOTS={
+  titre:{o:'60% 36%'},reseaux:{o:'60% 40%'},ugc:{o:'66% 42%'},flat:{o:'55% 45%'},
+  laptop:{o:'74% 45%'},laptopClose:{o:'70% 50%'},phoneClose:{o:'72% 45%'},
+  rangee:{o:'62% 45%'},echelle:{o:'62% 50%'},agence:{o:'58% 48%'},saisons:{o:'58% 52%'},
+};
+const steps=[
+  {part:0,shot:'titre',img:'e00'},
+  {part:1,shot:'reseaux',img:'e01'},
+  {part:2,shot:'ugc',img:'e02'},
+  {part:3,shot:'flat',img:'e03'},
+  {part:4,active:-1,shot:'laptop',img:'e04'},
+  {part:4,active:0,plain:true,show:'j360'},
+  {part:4,active:1,plain:true,show:'live'},
+  {part:4,active:2,shot:'phoneClose',img:'e07',show:'reco'},
+  {part:5,active:-1,shot:'rangee',img:'e08'},
+  {part:5,active:0,shot:'rangee',img:'e09'},
+  {part:5,active:1,shot:'rangee',img:'e10'},
+  {part:5,active:2,shot:'rangee',img:'e11'},
+  {part:6,active:-1,shot:'echelle',img:'e12'},
+  {part:6,active:0,shot:'echelle',img:'e13'},
+  {part:6,active:1,shot:'echelle',img:'e14'},
+  {part:6,active:2,shot:'agence',img:'e15'},
+  {part:7,active:0,shot:'saisons',img:'saison-printemps',seasons:true},
+];
+const SEASONS=['saison-printemps','saison-ete','saison-automne','saison-hiver'];
+
+/* ================= images ================= */
+const camEl=document.getElementById('cam');
+const PICS={};
+/* à changer à chaque nouveau calcul d'images : sinon Chrome peut réafficher l'ancienne version gardée en mémoire */
+const PICS_VERSION='2026-12-17b';
+function loadPic(name){return new Promise(r=>{const i=new Image();i.className='pic';i.alt='';i.onload=()=>i.decode().then(()=>r(i),()=>r(i));i.onerror=()=>r(null);i.src=`assets/film/${name}.jpg?v=${PICS_VERSION}`;}).then(i=>PICS[name]=i);}
+const picOf=name=>PICS[name]?.cloneNode()??null;
+
+/* un plan = un cadre qui avance lentement ; on y empile les images du même plan */
+let plan=null;
+const PUSH_FROM=1.03,PUSH_TO=1.085;
+/* mode visio calme (touche V) : plus d'avancée de caméra ni de décalage à la souris, seulement les fondus.
+   À utiliser si le partage d'écran saccade. Le réglage est gardé d'un lancement à l'autre. */
+let calm=false;try{calm=localStorage.getItem('call-ugc-calme')==='1';}catch{}
+const still=()=>reduce||calm;
+function startPush(p,from){
+  p.push?.kill();p.push=null;if(still()){gsap.set(p.el,{scale:PUSH_FROM});return;}
+  if(from)gsap.set(p.el,{scale:from});
+  p.push=gsap.to(p.el,{scale:PUSH_TO,duration:22,ease:'power1.out'});
+}
+function swapIn(p,pic,dur){
+  p.el.appendChild(pic);
+  gsap.fromTo(pic,{opacity:0},{opacity:1,duration:dur,ease:'inOut',onComplete:()=>{while(p.el.firstChild&&p.el.firstChild!==pic)p.el.firstChild.remove();}});
+}
+function showPicture(st,{instant=false,intro=false}={}){
+  const pic=picOf(st.img);if(!pic)return;
+  if(plan&&plan.shot===st.shot){swapIn(plan,pic,instant?0:reduce?.35:1.1);return;}
+  const old=plan,el=document.createElement('div');el.className='plan';el.style.transformOrigin=SHOTS[st.shot]?.o||'60% 45%';
+  el.appendChild(pic);camEl.appendChild(el);plan={el,shot:st.shot,push:null};
+  if(intro&&!still()){gsap.set(el,{scale:1.13});plan.push=gsap.to(el,{scale:PUSH_FROM,duration:3.6,ease:'out',onComplete:(p=>()=>startPush(p))(plan)});}
+  else startPush(plan,PUSH_FROM);
+  [...camEl.children].forEach(c=>{if(c!==el&&c!==old?.el){gsap.killTweensOf(c);c.remove();}});
+  gsap.fromTo(el,{opacity:0},{opacity:1,duration:instant?0:reduce?.4:.95,ease:'inOut',overwrite:'auto',
+    onComplete:()=>{if(old){old.push?.kill();old.el.remove();}}});
+}
+
+/* écrans par-dessus l'image : ils montent un par un, et s'effacent d'un bloc */
+const SHOWS={j360:document.getElementById('show-j360'),live:document.getElementById('show-live'),reco:document.getElementById('show-reco')};
+let shown=null;
+function setShow(name,instant=false){
+  if(name===shown)return;
+  if(shown){const el=SHOWS[shown];gsap.killTweensOf([el,...el.children]);gsap.to(el,{autoAlpha:0,duration:instant?0:.4,ease:'out'});}
+  shown=name||null;if(!shown)return;
+  const el=SHOWS[shown],imgs=el.querySelectorAll('img');gsap.killTweensOf([el,...el.children]);
+  gsap.set(el,{autoAlpha:1});
+  if(instant||reduce){gsap.fromTo(el.children,{opacity:0},{opacity:1,duration:instant?0:.4});return;}
+  const dim=el.querySelector('.dim');if(dim)gsap.fromTo(dim,{opacity:0},{opacity:1,duration:.6,ease:'out'});
+  gsap.fromTo(imgs,{opacity:0,yPercent:8,scale:.97},{opacity:1,yPercent:0,scale:1,duration:.9,ease:'out',stagger:.07,delay:.15});
+}
+/* affiches 9:16 côte à côte, calées en haut à droite, sans toucher le titre en bas à gauche */
+function layoutRow(el,w,top){const ims=el.querySelectorAll('img'),n=ims.length,g=1.8,x0=172.8-(n*w+(n-1)*g);
+  ims.forEach((im,k)=>{im.style.setProperty('--w',w+'cqh');im.style.setProperty('--y',top+'cqh');im.style.left=(x0+k*(w+g))+'cqh';});}
+layoutRow(SHOWS.j360,28.4,18);layoutRow(SHOWS.reco,23.6,6);
+
+/* les saisons : la lumière de la fenêtre change, la liste suit */
+let seasonsTL=null;
+function startSeasons(){stopSeasons();
+  seasonsTL=gsap.timeline({repeat:-1,delay:reduce?4:3});
+  for(let k=1;k<=SEASONS.length;k++){const i=k%SEASONS.length;
+    seasonsTL.call(()=>{const pic=picOf(SEASONS[i]);if(plan?.shot==='saisons'&&pic){swapIn(plan,pic,reduce?.6:1.8);setItem(i);}}).to({},{duration:4.4});}
+}
+function stopSeasons(){seasonsTL?.kill();seasonsTL=null;}
+
+/* le grain : une seule texture de bruit, déplacée par sauts */
+{const c=document.createElement('canvas');c.width=c.height=220;const x=c.getContext('2d'),d=x.createImageData(220,220);
+  for(let i=0;i<d.data.length;i+=4){const v=128+(Math.random()-.5)*255*.9;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;}
+  x.putImageData(d,0,0);document.getElementById('grain').style.backgroundImage=`url(${c.toDataURL()})`;}
+
+/* la souris décale très légèrement l'image, comme une caméra tenue à la main */
+const camX=gsap.quickTo(camEl,'xPercent',{duration:1.4,ease:'out'}),camY=gsap.quickTo(camEl,'yPercent',{duration:1.4,ease:'out'});
+
+/* ================= texte ================= */
+const titleEl=document.getElementById('title'),leadEl=document.getElementById('lead'),itemsEl=document.getElementById('items');let splits=[];
+const nbsp=t=>t.replace(/ ([?:!])/g,' $1');
+function setText(part){const P=PARTS[part];splits.forEach(s=>s.revert());titleEl.parentNode.classList.toggle('big',part===0);
+  titleEl.innerHTML=P.title.map(l=>`<div class="line"><div>${nbsp(l)}</div></div>`).join('');leadEl.textContent=nbsp(P.lead);
+  itemsEl.innerHTML=(P.items||[]).map(t=>`<li>${t}</li>`).join('');
+  splits=[new SplitText('#title .line>div',{type:'words,chars',charsClass:'ch',wordsClass:'wd'}),new SplitText('#lead',{type:'lines',linesClass:'ln',mask:'lines',reduceWhiteSpace:false})];}
+function textIn(delay=0){
+  if(reduce)return gsap.fromTo('#title, #lead, #items',{opacity:0},{opacity:1,duration:.4,delay});
+  gsap.set('#title, #lead',{opacity:1});gsap.set('#items',{opacity:0});
+  const tl=gsap.timeline({delay});tl.from('#title .ch',{yPercent:112,rotate:6,duration:1.05,ease:'out',stagger:.028})
+    .from(splits[1].lines,{yPercent:105,duration:.9,ease:'out',stagger:.07},.25);
+  if(itemsEl.children.length)tl.fromTo('#items',{opacity:0},{opacity:1,duration:.6,ease:'out'},.4).from('#items li',{yPercent:60,duration:.7,ease:'out',stagger:.07,clearProps:'transform'},.4);
+  return tl;}
+function textOut(){if(reduce)return gsap.to('#title, #lead, #items',{opacity:0,duration:.25});
+  return gsap.timeline().to('#title .ch',{yPercent:-112,duration:.55,ease:'inOut',stagger:.012})
+    .to(splits[1].lines,{yPercent:-105,duration:.45,ease:'inOut',stagger:.04},0).to('#items',{opacity:0,duration:.3,ease:'out'},0);}
+function setItem(active){itemsEl.querySelectorAll('li').forEach((li,k)=>li.classList.toggle('on',k===active));}
+function setProgress(part){document.querySelectorAll('#progress i').forEach((e,k)=>gsap.to(e,{'--p':k<part?1:0,duration:reduce?0:.8,ease:'out'}));}
+
+/* ================= déroulé ================= */
+let cur=-1,busy=false,ready=false;
+function go(n){
+  if(!ready||busy||n<0||n>=steps.length||n===cur)return;
+  const prev=steps[cur],st=steps[n],samePart=prev&&prev.part===st.part,sameShot=prev&&prev.shot===st.shot;
+  busy=true;cur=n;try{localStorage.setItem('call-ugc-step',n);}catch{}
+  /* en sortant d'une étape sur fond uni, la nouvelle image se pose d'un coup sous le fond, qui s'efface ensuite :
+     on ne voit jamais l'ancienne image restée dessous */
+  showPicture(st,{instant:!!prev?.plain});setShow(st.show);
+  /* le fond uni arrive vite, et repart au rythme du fondu de l'image suivante pour ne rien laisser voir dessous */
+  gsap.to('#backdrop',st.plain?{autoAlpha:1,duration:reduce?.3:.45,ease:'out',overwrite:true}:{autoAlpha:0,duration:reduce?.4:.95,ease:'inOut',overwrite:true});
+  if(st.seasons)startSeasons();else stopSeasons();
+  if(samePart)setItem(st.active);
+  else textOut().then(()=>{setText(st.part);setItem(st.active);textIn();});
+  gsap.to('#credit',{autoAlpha:st.part===0?1:0,duration:.5,ease:'out'});gsap.to('#brand',{autoAlpha:st.part===0?0:1,duration:.5,ease:'out'});
+  setProgress(st.part);if(menuOpen)markMenu();
+  gsap.delayedCall(reduce?.3:sameShot?.6:1.1,()=>busy=false);
+}
+const partStart=p=>steps.findIndex(s=>s.part===p);
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&menuOpen){closeMenu(true);return;}
+  /* Entrée et Espace sur un bouton du sommaire : c'est le bouton qui répond, pas le déroulé */
+  if((e.key==='Enter'||e.key===' ')&&e.target.closest?.('#nav, #menu'))return;
+  if(e.key==='s'||e.key==='S'){menuOpen?closeMenu(true):openMenu();return;}
+  if(['ArrowRight',' ','PageDown','Enter','ArrowDown'].includes(e.key)){e.preventDefault();go(cur+1);}
+  else if(['ArrowLeft','PageUp','ArrowUp','Backspace'].includes(e.key)){e.preventDefault();go(cur-1);}
+  else if(e.key==='Home')go(0);else if(e.key==='End')go(steps.length-1);
+  else if(/^[0-7]$/.test(e.key))go(partStart(+e.key));
+  else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();}
+  else if(e.key==='b'||e.key==='B'||e.key==='.')document.getElementById('black').classList.toggle('on');
+  else if(e.key==='v'||e.key==='V')setCalm(!calm);
+});
+function toast(text){const el=document.getElementById('toast');el.textContent=text;gsap.killTweensOf(el);
+  gsap.timeline().to(el,{opacity:1,duration:.25,ease:'out'}).to(el,{opacity:0,duration:.4,ease:'out'},1.8);}
+function setCalm(on){
+  calm=on;try{localStorage.setItem('call-ugc-calme',on?'1':'0');}catch{}
+  if(reduce)return toast('Animations réduites par l\'ordinateur');
+  if(on){plan?.push?.pause();camX(0);camY(0);}else if(plan){plan.push?plan.push.resume():startPush(plan);}
+  toast(on?'Mode visio calme : image fixe':'Caméra en mouvement');
+}
+const stage=document.getElementById('stage');
+stage.addEventListener('click',e=>{if(e.target.closest('#nav, #menu'))return;if(menuOpen){closeMenu();return;}go(cur+1);});
+
+/* ================= sommaire ================= */
+const menuEl=document.getElementById('menu'),menuBtn=document.getElementById('menuBtn');let menuOpen=false;
+function stepLabel(st){const P=PARTS[st.part];
+  if(st.part===0)return P.title.join(' ');
+  const t=P.title.join(' ').replace(/\s*:\s*$/,'').replace(/ ([?!])/g,' $1');
+  return st.active>=0&&P.items&&steps.filter(x=>x.part===st.part).length>1?P.items[st.active]:t;}
+menuEl.innerHTML=steps.map((st,k)=>{const first=steps.findIndex(x=>x.part===st.part)===k;
+  return `<button type="button" data-step="${k}" class="${first?'':'sub'}">${first?`<span class="n">${st.part||''}</span>`:''}<span>${stepLabel(st)}</span></button>`;}).join('');
+function markMenu(){menuEl.querySelectorAll('button').forEach(b=>{if(+b.dataset.step===cur)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});}
+function openMenu(){markMenu();menuOpen=true;menuEl.classList.add('open');menuBtn.setAttribute('aria-expanded','true');
+  menuEl.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});}
+function closeMenu(refocus=false){if(!menuOpen)return;menuOpen=false;menuEl.classList.remove('open');menuBtn.setAttribute('aria-expanded','false');if(refocus)menuBtn.focus();}
+/* un saut demandé pendant une transition attend qu'elle finisse */
+function jumpTo(n){if(!ready)return;if(busy){gsap.delayedCall(.15,()=>jumpTo(n));return;}go(n);}
+menuBtn.addEventListener('click',e=>{menuOpen?closeMenu():openMenu();if(e.detail)menuBtn.blur();});
+document.getElementById('back').addEventListener('click',e=>{closeMenu();jumpTo(cur-1);if(e.detail)e.currentTarget.blur();});
+menuEl.addEventListener('click',e=>{const b=e.target.closest('button[data-step]');if(!b)return;closeMenu();b.blur();jumpTo(+b.dataset.step);});
+stage.addEventListener('pointermove',e=>{if(still())return;const r=stage.getBoundingClientRect();
+  camX(-((e.clientX-r.left)/r.width-.5)*1.2);camY(-((e.clientY-r.top)/r.height-.5)*1.0);});
+
+/* ================= ouverture ================= */
+(async()=>{
+  const qs=new URLSearchParams(location.search).get('etape');
+  let start=0;try{start=Math.min(+(qs??localStorage.getItem('call-ugc-step')??0)||0,steps.length-1);}catch{}
+  const st=steps[start];cur=start;
+  await Promise.all([document.fonts.load('600 100px "Clash Display"'),document.fonts.load('500 20px "Satoshi"'),document.fonts.load('700 20px "Satoshi"')]);await document.fonts.ready;
+  /* l'image de départ d'abord, les autres ensuite : le support démarre sans attendre */
+  if(st.img)await loadPic(st.img);
+  const rest=Promise.all([...steps.map(s=>s.img),...SEASONS].filter(n=>n&&!(n in PICS)).map(loadPic));
+  setText(st.part);setItem(st.active);setProgress(st.part);gsap.set('#credit',{autoAlpha:st.part===0?1:0});gsap.set('#brand',{autoAlpha:st.part===0?0:1});
+  showPicture(st,{instant:true,intro:true});setShow(st.show,true);gsap.set('#backdrop',{autoAlpha:st.plain?1:0});ready=true;
+  if(st.seasons)rest.then(startSeasons);
+  if(reduce){gsap.set('#veil',{autoAlpha:0});gsap.set('#title, #lead, #items',{opacity:1});return;}
+  gsap.set('#title, #lead, #items, .top, .progress, .nav',{opacity:0});
+  gsap.timeline()
+    .to('#veil',{autoAlpha:0,duration:1.6,ease:'out'},.1)
+    .add(()=>textIn(),1.2)
+    .to('.top, .progress, .nav',{opacity:1,duration:.8,ease:'out',stagger:.1},1.7)
+    .from('#credit',{y:10,duration:.8,ease:'out'},1.8);
+})();
+</script>
+</body>
+</html>
